@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breakfree Arena</title>
+    <style>
+        body { background: #1a1a2e; color: white; text-align: center; font-family: sans-serif; margin: 0; padding: 20px; }
+        canvas { background: #16213e; display: block; margin: 10px auto; border: 4px solid #0f3460; border-radius: 10px; }
+        h1 { color: #e94560; margin: 5px 0; }
+        p { color: #f2a365; font-size: 14px; }
+        .ui-container { display: flex; justify-content: center; gap: 20px; max-width: 600px; margin: 0 auto; font-weight: bold; }
+        .bar-container { width: 150px; background: #333; border-radius: 10px; border: 2px solid #555; overflow: hidden; height: 18px; margin-top: 5px; }
+        #expBar { width: 0%; height: 100%; background: #4caf50; transition: width 0.1s; }
+        #quizOverlay, #msgOverlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 10; }
+        .quiz-box, .msg-box { background: #222831; padding: 30px; border-radius: 15px; border: 3px solid #00adb5; max-width: 450px; text-align: center; }
+        .quiz-box h2 { color: #00adb5; margin-top: 0; }
+        .msg-box h2 { color: #e94560; margin-top: 0; }
+        .btn-option, .btn-close { display: block; width: 100%; background: #393e46; color: white; border: 2px solid #4e545c; padding: 12px; margin: 10px 0; border-radius: 8px; cursor: pointer; font-size: 15px; font-weight: bold; }
+        .btn-option:hover, .btn-close:hover { background: #00adb5; }
+    </style>
+</head>
+<body>
+    <h1>Breakfree Arena: Misi Bebas Skrin</h1>
+    <p>💡 Klik kotak permainan dahulu. Guna <b>Arrow Keys (Anak Panah)</b> untuk bergerak, kutip <b>Token Hijau</b>, elak <b>Raksasa Merah</b>!</p>
+    <div class="ui-container">
+        <div>Skor: <span id="scoreText" style="color: #f2a365;">0</span></div>
+        <div>Level: <span id="levelText" style="color: #00adb5;">1</span></div>
+        <div>Minda Sihat <div class="bar-container"><div id="expBar"></div></div></div>
+    </div>
+    <canvas id="gameCanvas" width="600" height="400"></canvas>
+    <div id="quizOverlay"><div class="quiz-box"><h2>🧠 CABARAN MINDA SIHAT!</h2><p id="quizQuestion"></p><div id="quizOptions"></div></div></div>
+    <div id="msgOverlay"><div class="msg-box"><h2 id="msgTitle"></h2><p id="msgContent"></p><button class="btn-close" onclick="closeMsgOverlay()">Main Semula</button></div></div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        let player = { x: 300, y: 200, size: 20, speed: 4, color: '#00adb5' };
+        let enemy = { x: 50, y: 50, size: 18, speed: 2.0, color: '#ff5722' };
+        let token = { x: 150, y: 150, size: 10, color: '#4caf50' };
+        let score = 0, exp = 0, level = 1, expNeeded = 3;
+        let isQuizOpen = false, isGameOverOpen = false, keys = {};
+        const quizBank = [
+            { q: "Berapakah had masa skrin harian yang disyorkan untuk remaja oleh pakar?", a: ["Bawah 2 jam", "Lebih 6 jam", "24 jam"], correct: 0 },
+            { q: "Apakah tanda utama anda mula mengalami ketagihan media sosial?", a: ["Suka baca buku", "Gelisah jika tiada internet", "Tidur awal"], correct: 1 },
+            { q: "Apakah impak buruk melihat skrin telefon sebelum tidur?", a: ["Mata terang", "Mengganggu hormon tidur (Melatonin)", "Lapar"], correct: 1 },
+            { q: "Teknik 20-20-20 merehatkan mata. Selepas 20 minit melihat skrin, pandang jarak jauh selama...", a: ["20 saat", "20 minit", "20 jam"], correct: 0 },
+            { q: "Aktiviti manakah pilihan terbaik untuk detoks digital?", a: ["Main game", "Bersukan luar rumah", "Tonton wayang"], correct: 1 }
+        ];
+        window.addEventListener('keydown', e => { 
+            if(!isQuizOpen && !isGameOverOpen) {
+                keys[e.code] = true;
+                if(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+            } 
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+        function resetToken() {
+            token.x = Math.floor(Math.random() * (canvas.width - 60)) + 30;
+            token.y = Math.floor(Math.random() * (canvas.height - 60)) + 30;
+        }
+        function triggerQuiz() {
+            isQuizOpen = true; keys = {};
+            let cur = quizBank[Math.floor(Math.random() * quizBank.length)];
+            document.getElementById("quizQuestion").innerText = cur.q;
+            let opt = document.getElementById("quizOptions"); opt.innerHTML = "";
+            cur.a.forEach((o, i) => {
+                let b = document.createElement("button"); b.className = "btn-option"; b.innerText = o;
+                b.onclick = () => {
+                    document.getElementById("quizOverlay").style.display = "none"; isQuizOpen = false;
+                    if (i === cur.correct) { level++; player.speed += 1.2; player.size += 2; showBox("⚡ TAHNIAH!", "Jawapan tepat! Wira menjadi lebih laju dan kuat!"); }
+                    else { showBox("❌ KURANG TEPAT", "Jawapan salah. Tiada status dinaikkan."); }
+                    exp = 0; expNeeded += 1; document.getElementById("expBar").style.width = "0%"; document.getElementById("levelText").innerText = level;
+                };
+                opt.appendChild(b);
+            });
+            document.getElementById("quizOverlay").style.display = "flex";
+        }
+        function showBox(t, c) {
+            isGameOverOpen = true; keys = {};
+            document.getElementById("msgTitle").innerText = t;
+            document.getElementById("msgTitle").style.color = t.includes("TAHNIAH") ? "#00adb5" : "#e94560";
+            document.getElementById("msgContent").innerText = c; document.getElementById("msgOverlay").style.display = "flex";
+        }
+        function closeMsgOverlay() { document.getElementById("msgOverlay").style.display = "none"; isGameOverOpen = false; }
+        function gameOver() {
+            showBox("💀 GAME OVER!", "Anda hanyut dalam ketagihan gajet. Skor akhir: " + score);
+            player.x = 300; player.y = 200; player.speed = 4; player.size = 20; enemy.x = 50; enemy.y = 50;
+            score = 0; exp = 0; level = 1; expNeeded = 3;
+            document.getElementById('scoreText').innerText = score; document.getElementById('levelText').innerText = level;
+            document.getElementById("expBar").style.width = "0%"; resetToken();
+        }
+        function update() {
+            if (isQuizOpen || isGameOverOpen) return;
+            if (keys['ArrowLeft'] && player.x > player.size) player.x -= player.speed;
+            if (keys['ArrowRight'] && player.x < canvas.width - player.size) player.x += player.speed;
+            if (keys['ArrowUp'] && player.y > player.size) player.y -= player.speed;
+            if (keys['ArrowDown'] && player.y < canvas.height - player.size) player.y += player.speed;
+            let spd = enemy.speed + (level * 0.25);
+            if (enemy.x < player.x) enemy.x += spd; if (enemy.x > player.x) enemy.x -= spd;
+            if (enemy.y < player.y) enemy.y += spd; if (enemy.y > player.y) enemy.y -= spd;
+            if (Math.sqrt((player.x - token.x)**2 + (player.y - token.y)**2) < player.size + token.size) {
+                exp++; score += 100; document.getElementById('scoreText').innerText = score;
+                document.getElementById("expBar").style.width = (exp / expNeeded * 100) + "%"; resetToken();
+                if (exp >= expNeeded) triggerQuiz();
+            }
+            if (Math.sqrt((player.x - enemy.x)**2 + (player.y - enemy.y)**2) < player.size + enemy.size) gameOver();
+        }
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = token.color; ctx.beginPath(); ctx.arc(token.x, token.y, token.size, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = player.color; ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = enemy.color; ctx.beginPath(); ctx.arc(enemy.x, enemy.y, enemy.size, 0, Math.PI * 2); ctx.fill();
+        }
+        function loop() { update(); draw(); requestAnimationFrame(loop); }
+        resetToken(); loop();
+    </script>
+</body>
+</html>
